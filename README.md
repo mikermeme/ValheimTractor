@@ -1,164 +1,111 @@
 # Tractor
 
-*Inspect and edit every ZDO key and every loadable component field on the object you are looking at.*
+Client-side mod. Hover an object, press `Shift+RightClick` (or `F8`), and Tractor opens a panel that lists every ZDO
+key and every loadable component field on that object. Select a row, edit the value, and apply it. With nothing
+hovered, the same shortcut picks the networked object in front of you.
 
-Look at a build, a chest, a portal, a creature or a piece of scenery, press the shortcut, and Tractor opens a panel
-that shows what that object actually stores. Change a value, apply it, and the object updates.
+The panel works on the hovered object's own ZDO, not on the prefab template. Every write uses vanilla ZDO
+replication and `ZNetView.LoadFields()`, so the mod sends no custom RPCs and the world stays compatible with vanilla
+clients.
 
-Tractor is client-side. It writes through vanilla ZDO replication and `ZNetView.LoadFields()`, which means it sends no
-custom RPCs and the world stays valid for vanilla clients.
+## Usage
 
-## Opening the Panel
-
-    Shift + RightClick        open or close the panel on the hovered object
-    F8                        same as Shift + RightClick
-    Escape                    close the panel
-    Click outside the panel   close the panel
-
-  * The panel opens on the object under the crosshair, not on the prefab it was built from.
-  * Nothing opens while a game menu is up, or while the map or chat has the cursor.
-  * The title shows the prefab name of the object you opened.
-  * `F8` can be rebound in the config if another mod already uses it.
-
-## The List
-
-Every row is three things: a name, the value it holds, and the type of that value.
-
-    key name or Type.field          value                type
-
-Which rows appear:
-
-  * **Keys** -- everything the object's ZDO stores: floats, vectors, quaternions, ints, longs, strings, byte arrays
-    and the ZDO connection. A key row starts with a small key icon.
-  * **Fields** -- every `Type.field` that `ZNetView.LoadFields()` can load for this object, such as
-    `WearNTear.m_health` or `Door.m_consumeKey`. The name always starts with its component type. Only the types the
-    game restores show up: `int`, `float`, `bool`, `Vector3`, `string`, `GameObject` and `ItemDrop`.
-
-What the styling means:
-
-  * **Bold amber name** -- this object stores an override for that field, and the value shown is the override.
-  * Normal field name -- no override, so the value comes from the prefab.
-  * `(not set)` -- the object's components know this key, but the ZDO does not store it yet. Type a value to store it.
-  * `<hash>` -- a stored key whose name is not in Tractor's catalog. The number next to it is the key hash.
-
-Order of the list:
-
-  1. Pinned keys
-  2. Pinned fields
-  3. Fields with an override
-  4. Keys
-  5. Unnamed `<hash>` keys
-  6. Fields without an override
-
-Each group is sorted by name. The filter box narrows the list without changing the order, so pinned rows stay on top.
-
-## Finding a Row
-
-    Filter keys and fields...        matches names of keys and fields as you type
-    Reload                           re-reads the object
-    Mouse wheel                      scroll three rows per notch
-    Scrollbar                        drag the handle
-    Star (left of a row)             pin or unpin
-
-  * Pins survive restarts. They are saved to `BepInEx/config/miker.valheim.tractor.favorites.txt`.
-  * While the panel is open the wheel scrolls the list and does not zoom the camera.
-
-## Editing a Value
-
-  * Click a row to select it. The selected row is named on the left of the editor, above the value field.
-  * The value text is selected when you click the row, so typing replaces the old value.
-  * `Apply` writes the value. `Enter` also writes it.
-  * With `autoApply` on (default), leaving the value field writes the pending value too: clicking another row,
-    pressing `Escape`, or closing the panel while the field still has focus.
-  * `Reset` removes the key or the field override. Rows that are not set, and the connection row, cannot be reset.
-  * The status line on the right of the editor reports the last action or an error.
+  * `Shift+RightClick` or `F8` opens and closes the panel. `Escape` also closes it, and a click anywhere outside the
+    panel closes it like `Shift+RightClick`.
+  * If nothing is hovered, `Shift+RightClick` can look for a networked object in front of the player instead. The
+    search starts with a sphere that touches the player and reaches `lookRadius` meters along the look direction,
+    then doubles that distance twice before it gives up. A prefab that is flattened on any axis (a scale of `0`) wins
+    first, because those markers have nothing to hover; effects with a renderer come next, then bare objects, then
+    solid ones. The status line says what it picked. The search is off by default; set `lookRadius` above `0` to turn
+    it on.
+  * The panel title is the prefab name. The list below shows keys and fields together. The filter box searches both
+    kinds.
+  * The first two rows are `Position` and `Rotation`. They are not keys: they are the ZDO's own position and rotation,
+    written through `ZDO.SetPosition()` and `ZDO.SetRotation()`. `Position` is a `vec3` and `Rotation` is a `quat`.
+    They always sit at the top, cannot be pinned, removed, or copied in bulk, and the live object is moved at once.
+  * Rows are ordered by group, then by name: `Position` and `Rotation`, pinned keys, pinned fields, stored field
+    overrides, then keys, then keys whose hash the catalog cannot name (`<hash>`), then the remaining fields. A stored
+    override never appears twice; the field row owns the ZDO entry it stores.
+  * Every row shows the name, the current value, and the value type (`int`, `float`, `bool`, `string`, `vec3`,
+    `quat`, `bytes`, `long`, or the component field's type). Key rows start with a key icon in the amber of an
+    override, the way a field starts with its component name.
+  * Key rows cover every stored key: float, Vector3, quaternion, int, long, string, byte array, and the ZDO
+    connection. Keys that the object's components know about but that are not set on this object yet show
+    `(not set)` and are written when you apply a value. A key that Tractor has already seen on the prefab stays
+    listed as `(not set)` after its value is removed, even when the catalog does not tie it to a component.
+  * Field rows cover every `Type.field` that `ZNetView.LoadFields()` can load. A stored override is bold and amber.
+  * The star on the left of a row pins it. Pinned keys sort above pinned fields at the top of the list, in both
+    the unfiltered list and a search result. Pins are saved to
+    `BepInEx/config/miker.valheim.tractor.favorites.txt`.
+  * Selecting a row selects the text in the editor, so typing replaces the old value.
+  * The mouse wheel scrolls three rows per notch, the scrollbar drags, and neither zooms the camera.
+  * The selected row is named on the left of the editor and the last action is reported on the right.
+  * `Apply` writes the value in the editor. With `autoApply` on, the value is also written when the editor loses
+    focus, including `Enter` and closing the panel.
+  * `Reset` removes the selected key or field override. Connection rows and rows that are not set are read-only.
+  * `Radius:` takes the bulk radius in meters (default `32`). There is no upper limit: the client only has the ZDOs it
+    has loaded, so a very large radius simply covers everything in range.
+  * The scope strip is one line: `Radius:` field, `All prefabs in:` `Radius` `Sector`, then
+    `All components in:` `Radius` `Sector`. The group labels size to their text, so the spare width shows up as
+    space between the three groups.
+  * `All prefabs in:` `Radius` writes the selected key or field to every object with the same prefab
+    within the radius; `Sector` does the same for the hovered object's zone.
+  * `All components in:` `Radius` writes the selected field to every object that has the owning component type
+    within the radius; `Sector` does the same for the hovered object's zone.
+  * The component scopes only apply to fields, so those two buttons stay disabled while a key is selected.
+    Keys always match the same prefab. The hovered object is always included.
 
 Value formats:
 
-    int, long         1234                (-1234 works too)
-    float             0.85
-    bool              true  false
-    string            any text; \\ \n \r \t are escaped
-    vec3              1.5, 0, -2
-    quat              0, 0, 0, 1           (keys only)
-    bytes             Base64              (keys only)
-    GameObject        prefab name, such as fx_crit
-    ItemDrop          prefab name, such as Wood
-
-  * Numbers always use `.` as the decimal separator, whatever your game language.
-  * An `int` key also accepts a prefab name and stores that name's stable hash. Keys such as `ShoulderItem` expect
-    exactly that.
-  * A `GameObject` or `ItemDrop` field that points at a part of the object itself is still editable, so you can
-    replace it with a real prefab. Tractor refuses a value that is a part of the object, because `LoadFields()`
-    would point the component at one shared object and break it.
-
-## Copying a Value to Other Objects
-
-The bottom row does bulk writes.
-
-    Radius: [32]   All prefabs in: Radius Sector   All components in: Radius Sector
-
-  * `Radius:` is the bulk radius in meters, clamped between `1` and `256`. It is the same value as the `bulkRadius`
-    config, and it is saved.
-  * `All prefabs in:` writes the selected key or field to every object in range that uses the same prefab.
-  * `All components in:` writes the selected field to every object in range that has the same component type, even
-    when the prefab differs.
-  * `Radius` searches a sphere around the player. `Sector` covers the zone the object is in.
-  * The two component buttons are disabled while a key is selected, because a key lives on a prefab rather than on a
-    component. Keys always match the same prefab.
-  * The object you opened is always included in a bulk write.
-  * The status line reports how many objects were written.
-
-## Looking at Nothing
-
-By default the shortcut only works on something under the crosshair. If you set `lookRadius` above `0`, Tractor also
-searches in front of you when nothing is hovered:
-
-  * The first search sphere touches the player and reaches `lookRadius` meters along the look direction.
-  * The search then doubles that distance, and doubles it again, before it gives up.
-  * Effects and markers without a collider win over solid objects, so hovering a mist effect does not hide the
-    spawner behind it.
-  * The status line names what it picked and how far away it was.
-
-A radius of `4` is a comfortable start.
+  * Numbers use invariant culture. Vector3 is `x, y, z`; quaternion is `x, y, z, w`. `Position` and `Rotation` use the
+    same two formats.
+  * Strings escape `\`, newline, carriage return, and tab as `\\`, `\n`, `\r`, and `\t`.
+  * Byte arrays are Base64.
+  * An `int` key also takes a prefab name. Tractor stores the string's stable hash, which is what keys such as
+    `ShoulderItem` expect. The editor then shows the stored number.
+  * `GameObject` and `ItemDrop` fields take a prefab name.
+  * A `GameObject` or `ItemDrop` field that points at a part of the object itself (`WearNTear.m_new`, for example)
+    is still editable, so you can point it at a real prefab such as `fx_crit`. Tractor refuses a value that is a
+    part of the object, because `LoadFields()` would replace it with one shared object and break the component.
 
 ## Config
 
-The file is `BepInEx/config/miker.valheim.tractor.cfg`.
+  * `isModEnabled`: globally enable or disable the mod.
+  * `openKey`: secondary open and close key (default `F8`).
+  * `position`: panel position, saved when you drag the title bar. The default is `-620, 0`, which puts the panel
+    on the left half of the screen; a saved `0, 0` counts as unset.
+  * `bulkRadius`: radius in meters for the radius bulk action (default `32`). The `Radius:` field in the panel
+    writes this value.
+  * `lookRadius`: radius in meters of the sphere used when `Shift+RightClick` has no hover target (default `0`, which
+    turns the search off). The sphere touches the player and reaches along the look direction, and the search grows
+    to twice and four times this radius before giving up.
+  * `autoApply`: apply the editor value when it loses focus (default `true`).
+  * `uiTheme`: `Vanilla` skins the panel with the game's lit wood panel, wood buttons, text field, and scrollbar
+    sprites; `Dark` uses flat colors. A change applies the next time the panel opens.
+  * `uiFont`: `AveriaSans` (default) uses the game's sans face, the one ComfySpawner builds its panels from;
+    `Game` uses the HUD hover-name face. A change applies the next time the panel opens.
 
-    isModEnabled      true             turn the whole mod on or off
-    openKey           F8               second open/close key
-    position          -620, 0          panel position; saved when you drag the title row
-    bulkRadius        32               radius for the bulk buttons, also the Radius: field
-    lookRadius        0                search radius when nothing is hovered; 0 is off
-    autoApply         true             write the value when the editor loses focus
-    uiTheme           Vanilla          Vanilla = game wood panel; Dark = flat colors
-    uiFont            AveriaSans        AveriaSans = the game's sans face; Game = HUD hover-name face
+## Permissions
 
-  * `uiTheme` and `uiFont` apply the next time the panel opens.
-  * A saved `position` of `0, 0` is treated as unset, so the panel returns to its default corner.
-
-## Multiplayer
-
-  * Tractor claims ownership of the object before it writes, which is what a vanilla client does when it edits its
-    own objects. Run it on a client the server trusts, such as an admin or a solo host.
-  * If the server refuses the ownership claim, the write does not replicate and the value can snap back the next
-    time the object reloads.
-  * Fields are loaded by `LoadFields()` when a client creates the object. A client that already has the object in the
-    world does not re-run it, so a field change can look stale there until that object reloads.
-  * Vanilla ZDO sync has no delete message. `Reset` removes a key for you, but a dedicated server still holds the old
-    value in its own copy. Edit on the host to keep a removal in the world save.
+The mod always claims ownership of the target ZDO before writing, which is what a vanilla client does when it edits
+its own objects. Run it on a client that the server trusts, such as an admin or a solo host. The server can still
+refuse ownership, in which case the edit does not replicate.
 
 ## Notes
 
-  * Objects outside the loaded area have no live instance, so only their keys are listed, not their fields.
-  * A key write also calls the matching vanilla setter on the live component when one exists, for example `level`
-    calls `Character.SetLevel`. That keeps the component's cached value in sync with the ZDO.
-  * Keys without a setter are stored on the ZDO and take effect when the game reads them or reloads the object.
-  * Pins are per client and are not shared with other players.
+  * The panel lists fields from the live instance. Objects outside the loaded area have no instance, so only their
+    keys are available.
+  * A key write also calls the matching vanilla setter on the live components when one exists (`level` calls
+    `Character.SetLevel`, for example). That keeps cached fields in sync. Keys without a matching setter are stored
+    on the ZDO and take effect when the game reads them or reloads the object.
+  * `Reset` removes the selected key or field override on this client. Vanilla ZDO sync has no delete message, so a
+    dedicated server still has the old key. Run Tractor on the host to keep a removal in the world save.
+  * Other clients load field overrides when they create the object. A client that already has the object live does
+    not run `LoadFields()` again, so the value can stay stale until that object reloads.
+  * Moving or rotating an object writes the ZDO and moves the local instance at once. Other clients do not move an
+    object they already have in the world, so they pick the new transform up when they create it again.
+  * The ZDO stores rotation as euler angles, so a quaternion you enter can come back slightly different.
+  * A prefab that has a `Rigidbody` or a `ZSyncTransform` can fight a position or rotation write, because its own
+    component keeps sending the transform.
 
-## Install
-
-  * Install BepInEx for Valheim, then drop the `miker-Tractor` folder into `BepInEx/plugins`.
-  * Client-side only. Nothing is required on the server, and other players do not need the mod.
-  * Check `BepInEx/LogOutput.log` if the panel does not open; Tractor logs the reason when it fails to build the panel.
+See `USAGE.md` for a player-facing walkthrough of the panel.

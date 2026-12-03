@@ -105,7 +105,15 @@ public sealed class TractorPanelRow {
     FieldRow = null;
 
     Row.SetActive(true);
-    Style.ApplyFavorite(FavoriteLabel, Favorites.IsKey(row.Name));
+
+    if (row.IsNative) {
+      FavoriteLabel.text = string.Empty;
+      FavoriteButton.interactable = false;
+    } else {
+      FavoriteButton.interactable = true;
+      Style.ApplyFavorite(FavoriteLabel, Favorites.IsKey(row.Name));
+    }
+
     RefreshValue();
   }
 
@@ -114,6 +122,7 @@ public sealed class TractorPanelRow {
     FieldRow = row;
 
     Row.SetActive(true);
+    FavoriteButton.interactable = true;
     Style.ApplyFavorite(FavoriteLabel, Favorites.IsField(row.Name));
     RefreshValue();
   }
@@ -127,7 +136,7 @@ public sealed class TractorPanelRow {
 
   public void RefreshValue() {
     if (KeyRow != null) {
-      IconLabel.text = Style.GetKeyGlyph(IconLabel);
+      IconLabel.text = KeyRow.IsNative ? string.Empty : Style.GetKeyGlyph(IconLabel);
       NameLabel.text = KeyRow.Name;
       NameLabel.fontStyle = FontStyles.Normal;
       NameLabel.color = KeyRow.CanEdit ? KeyNameColor : ReadOnlyColor;

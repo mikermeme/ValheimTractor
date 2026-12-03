@@ -70,6 +70,8 @@ public static class LookTarget {
     float sqrRadius = radius * radius;
     Transform playerTransform = player.transform;
 
+    ZNetView bestMarker = null;
+    float bestMarkerDistance = float.MaxValue;
     ZNetView bestVisible = null;
     float bestVisibleDistance = float.MaxValue;
     ZNetView bestInvisible = null;
@@ -91,6 +93,17 @@ public static class LookTarget {
       float sqrDistance = (transform.position - center).sqrMagnitude;
 
       if (sqrDistance > sqrRadius) {
+        continue;
+      }
+
+      // Flattened prefabs are invisible markers. They have nothing to hover, so the search is the only way
+      // to reach one, and it should beat whatever effect or wall it sits inside.
+      if (HasZeroScale(transform)) {
+        if (sqrDistance < bestMarkerDistance) {
+          bestMarker = netView;
+          bestMarkerDistance = sqrDistance;
+        }
+
         continue;
       }
 
@@ -118,7 +131,15 @@ public static class LookTarget {
       }
     }
 
-    // Effects and markers first, then bare objects, then anything with a collider.
-    return bestVisible ?? bestInvisible ?? bestSolid;
+    // Flattened markers first, then effects, then bare objects, then anything with a collider.
+    return bestMarker ?? bestVisible ?? bestInvisible ?? bestSolid;
+  }
+
+  // A scale of 0 on any axis means the object is drawn flat or not at all.
+  static bool HasZeroScale(Transform transform) {
+    Vector3 scale = transform.lossyScale;
+    return Mathf.Abs(scale.x) < 0.001f
+        || Mathf.Abs(scale.y) < 0.001f
+        || Mathf.Abs(scale.z) < 0.001f;
   }
 }

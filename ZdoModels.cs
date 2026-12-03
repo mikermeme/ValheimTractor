@@ -26,8 +26,12 @@ public sealed class ZdoKeyRow {
   // Known to the prefab's components but not stored on this ZDO yet.
   public bool IsMissing { get; set; }
 
+  // Position and rotation live on the ZDO itself, not in its key table, so they are read and written
+  // through GetPosition()/SetPosition() and GetRotation()/SetRotation().
+  public bool IsNative { get; }
+
   public bool CanEdit => Type != ZdoKeyType.Connection;
-  public bool CanRemove => Type != ZdoKeyType.Connection && !IsMissing;
+  public bool CanRemove => Type != ZdoKeyType.Connection && !IsMissing && !IsNative;
 
   public string TypeText => Type switch {
     ZdoKeyType.Int => IsBool ? "bool" : "int",
@@ -47,13 +51,20 @@ public sealed class ZdoKeyRow {
       : this(type, hash, name, valueText, isBool, isMissing: false) {}
 
   public ZdoKeyRow(
-      ZdoKeyType type, int hash, string name, string valueText, bool isBool, bool isMissing) {
+      ZdoKeyType type,
+      int hash,
+      string name,
+      string valueText,
+      bool isBool,
+      bool isMissing = false,
+      bool isNative = false) {
     Type = type;
     Hash = hash;
     Name = name;
     ValueText = valueText;
     IsBool = isBool;
     IsMissing = isMissing;
+    IsNative = isNative;
   }
 }
 

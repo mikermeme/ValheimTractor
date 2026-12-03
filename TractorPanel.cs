@@ -22,8 +22,6 @@ public static class TractorPanel {
   const float PanelWidth = 600f;
   const float PanelHeight = 720f;
   const float ScrollbarWidth = 16f;
-  const float MinBulkRadius = 1f;
-  const float MaxBulkRadius = 256f;
 
   static GameObject _panel;
   static GameObject _backdrop;
@@ -276,7 +274,9 @@ public static class TractorPanel {
 
     if (_selectedKey != null) {
       _selectedLabel.text =
-          "Key: " + _selectedKey.Name + (_selectedKey.IsMissing ? "  (not set)" : string.Empty);
+          (_selectedKey.IsNative ? "Transform: " : "Key: ")
+          + _selectedKey.Name
+          + (_selectedKey.IsMissing ? "  (not set)" : string.Empty);
       return;
     }
 
@@ -620,8 +620,10 @@ public static class TractorPanel {
 
   static void OnRadiusInputEndEdit(string value) {
     if (float.TryParse(
-            value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float radius)) {
-      BulkRadius.Value = Mathf.Clamp(radius, MinBulkRadius, MaxBulkRadius);
+            value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float radius)
+        && !float.IsNaN(radius)
+        && !float.IsInfinity(radius)) {
+      BulkRadius.Value = radius;
     }
 
     SyncRadiusInput();
@@ -630,7 +632,7 @@ public static class TractorPanel {
   static void SyncRadiusInput() {
     if (_radiusInput) {
       _radiusInput.SetTextWithoutNotify(
-          BulkRadius.Value.ToString("0", CultureInfo.InvariantCulture));
+          BulkRadius.Value.ToString("0.###", CultureInfo.InvariantCulture));
     }
   }
 
@@ -743,6 +745,10 @@ public static class TractorPanel {
   }
 
   static int GetRank(ZdoKeyRow row) {
+    if (row.IsNative) {
+      return -1;
+    }
+
     if (Favorites.IsKey(row.Name)) {
       return 0;
     }
@@ -786,7 +792,7 @@ public static class TractorPanel {
   }
 
   public static void ToggleFavorite(TractorPanelRow row) {
-    if (!IsOpen) {
+    if (!IsOpen || (row.KeyRow != null && row.KeyRow.IsNative)) {
       return;
     }
 
@@ -860,6 +866,9 @@ public static class TractorPanel {
     bool canRemove = _selectedKey != null ? _selectedKey.CanRemove : _selectedField != null;
     bool isField = _selectedField != null;
 
+    // Position and rotation belong to one object, so they are not copied to other objects.
+    bool canBulk = canEdit && (_selectedKey == null || !_selectedKey.IsNative);
+
     if (_applyButton) {
       _applyButton.interactable = canEdit;
     }
@@ -869,11 +878,11 @@ public static class TractorPanel {
     }
 
     if (_radiusPrefabButton) {
-      _radiusPrefabButton.interactable = canEdit;
+      _radiusPrefabButton.interactable = canBulk;
     }
 
     if (_sectorPrefabButton) {
-      _sectorPrefabButton.interactable = canEdit;
+      _sectorPrefabButton.interactable = canBulk;
     }
 
     // Keys have no component to match, so the component scopes only apply to a selected field.
@@ -976,7 +985,11 @@ public static class TractorPanel {
 
     if (!row.CanRemove) {
       SetStatus(
-          row.IsMissing ? "'" + row.Name + "' is not set." : "Connections are read-only.",
+          row.IsMissing
+              ? "'" + row.Name + "' is not set."
+              : row.IsNative
+                  ? "'" + row.Name + "' is always set."
+                  : "Connections are read-only.",
           isError: true);
       return;
     }
@@ -1025,7 +1038,7 @@ public static class TractorPanel {
     string scope =
         zoneOnly
             ? "this sector"
-            : BulkRadius.Value.ToString("0", CultureInfo.InvariantCulture) + "m";
+            : BulkRadius.Value.ToString("0.###", CultureInfo.InvariantCulture) + "m";
 
     if (_selectedKey != null) {
       int applied =
@@ -1092,9 +1105,12 @@ public static class TractorPanel {
     }
 
     int missing = 0;
+    int native = 0;
 
     for (int i = 0; i < _keyRows.Count; i++) {
-      if (_keyRows[i].IsMissing) {
+      if (_keyRows[i].IsNative) {
+        native++;
+      } else if (_keyRows[i].IsMissing) {
         missing++;
       }
     }
@@ -1110,7 +1126,7 @@ public static class TractorPanel {
     _titleLabel.text = ZdoCatalog.GetName(zdo.GetPrefab());
 
     _infoLabel.text =
-        $"{_keyRows.Count} keys"
+        $"{_keyRows.Count - native} keys"
         + (missing > 0 ? $" ({missing} not set)" : string.Empty)
         + $"  |  {_fieldRows.Count} fields  |  {overrides} overrides  |  {zdo.m_uid}";
   }

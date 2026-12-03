@@ -1,5 +1,21 @@
 ## Changelog
 
+### 1.9.1
+
+  * Updated for Valheim 1.0.31. `ZDOExtraData.GetData()` now returns `FastIterableKeyValues` instead of
+    `List<KeyValuePair>`, so the key reader uses the new struct and the panel opens again.
+
+### 1.9.0
+
+  * `Position` and `Rotation` rows. The object's own transform now sits above the keys in the list and can be edited:
+    `Position` is a `vec3` and `Rotation` a `quat`, written through `ZDO.SetPosition()` and `ZDO.SetRotation()`, and
+    the live object moves at once. The two rows cannot be pinned, reset, or copied in bulk, and they are left out of
+    the key count.
+  * The bulk radius no longer clamps to 1-256. Any value is accepted, and a very large one simply covers every ZDO the
+    client has loaded.
+  * The no-hover search now prefers prefabs that are flattened on any axis (a scale of `0`), because those markers
+    have nothing to hover. Effects come next, then bare objects, then solid ones.
+
 ### 1.8.4
 
   * Moved shortcut handling out of the player patch and reused the panel's cursor handling.

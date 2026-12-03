@@ -13,6 +13,9 @@ using static PluginConfig;
 public static class ZdoEditor {
   const string HasFieldsKey = "HasFields";
 
+  public const string PositionName = "Position";
+  public const string RotationName = "Rotation";
+
   static readonly int HasFieldsHashCode = HasFieldsKey.GetStableHashCode();
 
   // Keep removed keys discoverable even when the catalog does not tie them to a component.
@@ -22,6 +25,7 @@ public static class ZdoEditor {
     ZdoData data = ZdoData.Read(zdo);
     List<ZdoKeyRow> rows = new();
 
+    AddNativeRows(rows, zdo);
     AddRows(rows, ZdoKeyType.Float, data.Floats, FormatFloat);
     AddRows(rows, ZdoKeyType.Vector3, data.Vec3s, FormatVector3);
     AddRows(rows, ZdoKeyType.Quaternion, data.Quaternions, FormatQuaternion);
@@ -49,6 +53,26 @@ public static class ZdoEditor {
 
     rows.Sort(CompareKeyRows);
     return rows;
+  }
+
+  static void AddNativeRows(List<ZdoKeyRow> rows, ZDO zdo) {
+    rows.Add(
+        new ZdoKeyRow(
+            ZdoKeyType.Vector3,
+            0,
+            PositionName,
+            FormatVector3(zdo.GetPosition()),
+            isBool: false,
+            isNative: true));
+
+    rows.Add(
+        new ZdoKeyRow(
+            ZdoKeyType.Quaternion,
+            0,
+            RotationName,
+            FormatQuaternion(zdo.GetRotation()),
+            isBool: false,
+            isNative: true));
   }
 
   static void AddObservedKeyRows(ZDO zdo, List<ZdoKeyRow> rows, HashSet<int> storedHashes) {
@@ -87,7 +111,8 @@ public static class ZdoEditor {
     for (int i = 0; i < rows.Count; i++) {
       ZdoKeyRow row = rows[i];
 
-      if (row.Type == ZdoKeyType.Connection
+      if (row.IsNative
+          || row.Type == ZdoKeyType.Connection
           || row.IsUnresolved
           || observed.ContainsKey(row.Hash)
           || (hiddenHashes != null && hiddenHashes.Contains(row.Hash))) {
@@ -208,6 +233,10 @@ public static class ZdoEditor {
       return false;
     }
 
+    if (row.IsNative) {
+      return TryApplyNative(target, row, value, out error);
+    }
+
     if (!TryClaimOwnership(target, out ZDO zdo, out ZNetView netView, out error)) {
       return false;
     }
@@ -216,6 +245,36 @@ public static class ZdoEditor {
     ApplyLiveSetters(netView, row, value);
     row.IsMissing = false;
     row.ValueText = FormatKeyValue(row, value);
+    return true;
+  }
+
+  // Position and rotation are written through the ZDO setters, and the live instance is moved too so the
+  // change is visible without reloading the object.
+  static bool TryApplyNative(ZdoTarget target, ZdoKeyRow row, object value, out string error) {
+    if (!TryClaimOwnership(target, out ZDO zdo, out ZNetView netView, out error)) {
+      return false;
+    }
+
+    if (row.Type == ZdoKeyType.Vector3) {
+      Vector3 position = (Vector3) value;
+      zdo.SetPosition(position);
+
+      if (netView && netView.IsValid()) {
+        netView.transform.position = position;
+      }
+
+      row.ValueText = FormatVector3(zdo.GetPosition());
+      return true;
+    }
+
+    Quaternion rotation = (Quaternion) value;
+    zdo.SetRotation(rotation);
+
+    if (netView && netView.IsValid()) {
+      netView.transform.rotation = rotation;
+    }
+
+    row.ValueText = FormatQuaternion(zdo.GetRotation());
     return true;
   }
 
@@ -295,6 +354,11 @@ public static class ZdoEditor {
   }
 
   public static bool TryRemoveKey(ZdoTarget target, ZdoKeyRow row, out string error) {
+    if (row.IsNative) {
+      error = "'" + row.Name + "' is always set.";
+      return false;
+    }
+
     if (!TryClaimOwnership(target, out ZDO zdo, out _, out error)) {
       return false;
     }
@@ -318,6 +382,11 @@ public static class ZdoEditor {
       out int candidateCount,
       out string error) {
     candidateCount = 0;
+
+    if (row.IsNative) {
+      error = "'" + row.Name + "' cannot be copied in bulk.";
+      return 0;
+    }
 
     if (!TryParseKeyValue(row, text, out object value, out error)) {
       return 0;
@@ -1011,7 +1080,7 @@ public static class ZdoEditor {
     return false;
   }
 
-  static void AddIntRows(List<ZdoKeyRow> rows, List<KeyValuePair<int, int>> values) {
+  static void AddIntRows(List<ZdoKeyRow> rows, FastIterableKeyValues<int, int> values) {
     for (int i = 0; i < values.Count; i++) {
       KeyValuePair<int, int> pair = values[i];
       bool isBool = ZdoCatalog.IsBool(pair.Key);
@@ -1024,7 +1093,7 @@ public static class ZdoEditor {
   static void AddRows<T>(
       List<ZdoKeyRow> rows,
       ZdoKeyType type,
-      List<KeyValuePair<int, T>> values,
+      FastIterableKeyValues<int, T> values,
       Func<T, string> format) {
     for (int i = 0; i < values.Count; i++) {
       KeyValuePair<int, T> pair = values[i];
@@ -1176,13 +1245,13 @@ public static class ZdoEditor {
   }
 
   sealed class ZdoData {
-    public List<KeyValuePair<int, float>> Floats;
-    public List<KeyValuePair<int, Vector3>> Vec3s;
-    public List<KeyValuePair<int, Quaternion>> Quaternions;
-    public List<KeyValuePair<int, int>> Ints;
-    public List<KeyValuePair<int, long>> Longs;
-    public List<KeyValuePair<int, string>> Strings;
-    public List<KeyValuePair<int, byte[]>> ByteArrays;
+    public FastIterableKeyValues<int, float> Floats;
+    public FastIterableKeyValues<int, Vector3> Vec3s;
+    public FastIterableKeyValues<int, Quaternion> Quaternions;
+    public FastIterableKeyValues<int, int> Ints;
+    public FastIterableKeyValues<int, long> Longs;
+    public FastIterableKeyValues<int, string> Strings;
+    public FastIterableKeyValues<int, byte[]> ByteArrays;
     public ZDOConnection Connection;
 
     public static ZdoData Read(ZDO zdo) {
@@ -1214,7 +1283,7 @@ public static class ZdoEditor {
       return hashes;
     }
 
-    static void AddHashes<T>(HashSet<int> hashes, List<KeyValuePair<int, T>> values) {
+    static void AddHashes<T>(HashSet<int> hashes, FastIterableKeyValues<int, T> values) {
       for (int i = 0; i < values.Count; i++) {
         hashes.Add(values[i].Key);
       }

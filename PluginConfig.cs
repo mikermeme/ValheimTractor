@@ -49,8 +49,8 @@ public static class PluginConfig {
             "Panel",
             "bulkRadius",
             32f,
-            "Radius in meters for the radius bulk action.",
-            new AcceptableValueRange<float>(1f, 256f));
+            "Radius in meters for the radius bulk action. The client only knows the ZDOs it has loaded, so a"
+            + " large value covers everything in range.");
 
     BulkRadius.OnSettingChanged(TractorPanel.HandleBulkRadiusChanged);
 
